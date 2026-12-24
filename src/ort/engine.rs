@@ -595,6 +595,15 @@ impl Engine {
             None => shared_environment()?,
         };
         let mut builder = Session::builder(&environment)?;
+
+        // By default ort adds an accelerator of its own choice, always CoreML on
+        // macOS, even to a session set to the CPU. `Device` decides here.
+        #[cfg(feature = "ort-api-22")]
+        {
+            builder = builder
+                .with_auto_device(ort::session::builder::AutoDevicePolicy::PreferCPU)
+                .map_err(|e| anyhow::anyhow!("Failed to turn off device selection: {e}"))?;
+        }
         let compile_help = "Please compile ONNXRuntime with #EP";
         let feature_help = "#EP EP requires the features: `#FEATURE`. \
             \nConsider enabling them by passing, e.g., `--features #FEATURE`";
