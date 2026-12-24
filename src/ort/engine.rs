@@ -176,7 +176,6 @@ impl FromConfig for Engine {
             inputs_minoptmax = Self::build_ort_inputs(&input_metadata, &config.iiixs)?;
 
             // session
-            // ort::init().commit();
             session = Self::build_session(
                 &config.file,
                 config.device,
@@ -204,6 +203,21 @@ impl FromConfig for Engine {
         engine.info();
 
         Ok(engine)
+    }
+}
+
+fn is_available<E: ExecutionProvider>(_: &E) -> ort::Result<bool> {
+    E::is_available()
+}
+
+/// ONNX Runtime allows one environment per process, so sessions without their own share this.
+fn shared_environment() -> Result<ort::environment::Environment> {
+    static SHARED: std::sync::Mutex<Option<ort::environment::Environment>> =
+        std::sync::Mutex::new(None);
+    let mut shared = SHARED.lock().unwrap_or_else(|e| e.into_inner());
+    match &*shared {
+        Some(environment) => Ok(environment.clone()),
+        None => Ok(shared.insert(ort::init().build()?).clone()),
     }
 }
 
@@ -380,8 +394,8 @@ impl Engine {
 
                                         // Only convert mismatched inputs. Note: extraction requires CPU-accessible memory.
                                         if let Ok(tensor) = input_value
-                                            .downcast_ref::<ort::value::DynTensorValueType>(
-                                        ) {
+                                            .view()
+                                            .downcast::<ort::value::DynTensorValueType>() {
                                             let mem = tensor.memory_info();
                                             if !mem.is_cpu_accessible() {
                                                 anyhow::bail!(
@@ -444,8 +458,8 @@ impl Engine {
                                         }
 
                                         if let Ok(tensor) = input_value
-                                            .downcast_ref::<ort::value::DynTensorValueType>(
-                                        ) {
+                                            .view()
+                                            .downcast::<ort::value::DynTensorValueType>() {
                                             let mem = tensor.memory_info();
                                             if !mem.is_cpu_accessible() {
                                                 anyhow::bail!(
@@ -576,7 +590,11 @@ impl Engine {
         inputs_minoptmax: &[Vec<MinOptMax>],
     ) -> Result<Session> {
         #[allow(unused_mut)]
-        let mut builder = Session::builder()?;
+        let environment = match &config.environment {
+            Some(environment) => environment.clone(),
+            None => shared_environment()?,
+        };
+        let mut builder = Session::builder(&environment)?;
         let compile_help = "Please compile ONNXRuntime with #EP";
         let feature_help = "#EP EP requires the features: `#FEATURE`. \
             \nConsider enabling them by passing, e.g., `--features #FEATURE`";
@@ -608,7 +626,7 @@ impl Engine {
                         .with_profile_opt_shapes(spec_opt)
                         .with_profile_max_shapes(spec_max);
 
-                    match ep.is_available() {
+                    match is_available(&ep) {
                         Ok(true) => {
                             info!(
                                 "Initial model serialization with NVTensorRT-RTX may require a wait..."
@@ -670,7 +688,7 @@ impl Engine {
                         );
                     }
 
-                    match ep.is_available() {
+                    match is_available(&ep) {
                         Ok(true) => {
                             info!(
                                 "Initial model serialization with TensorRT may require a wait..."
@@ -702,7 +720,7 @@ impl Engine {
                         .with_tf32(config.ep.cuda.tf32)
                         .with_fuse_conv_bias(config.ep.cuda.fuse_conv_bias)
                         .with_cuda_graph(config.ep.cuda.cuda_graph);
-                    match ep.is_available() {
+                    match is_available(&ep) {
                         Ok(true) => {
                             ep.register(&mut builder)
                                 .map_err(|err| anyhow::anyhow!("Failed to register CUDA: {err}"))?;
@@ -749,7 +767,7 @@ impl Engine {
                             },
                         );
 
-                    match ep.is_available() {
+                    match is_available(&ep) {
                         Ok(true) => {
                             ep.register(&mut builder).map_err(|err| {
                                 anyhow::anyhow!("Failed to register CoreML: {err}")
@@ -769,7 +787,7 @@ impl Engine {
                 #[cfg(feature = "directml")]
                 {
                     let ep = ort::ep::DirectML::default().with_device_id(id as i32);
-                    match ep.is_available() {
+                    match is_available(&ep) {
                         Ok(true) => {
                             ep.register(&mut builder).map_err(|err| {
                                 anyhow::anyhow!("Failed to register DirectML: {err}")
@@ -800,7 +818,7 @@ impl Engine {
                                 .display()
                                 .to_string(),
                         );
-                    match ep.is_available() {
+                    match is_available(&ep) {
                         Ok(true) => {
                             ep.register(&mut builder).map_err(|err| {
                                 anyhow::anyhow!("Failed to register OpenVINO: {err}")
@@ -821,7 +839,7 @@ impl Engine {
                 {
                     let ep = ort::ep::OneDNN::default()
                         .with_arena_allocator(config.ep.onednn.arena_allocator);
-                    match ep.is_available() {
+                    match is_available(&ep) {
                         Ok(true) => {
                             ep.register(&mut builder).map_err(|err| {
                                 anyhow::anyhow!("Failed to register oneDNN: {err}")
@@ -846,7 +864,7 @@ impl Engine {
                         .with_dump_graphs(config.ep.cann.dump_graphs)
                         .with_dump_om_model(config.ep.cann.dump_om_model);
 
-                    match ep.is_available() {
+                    match is_available(&ep) {
                         Ok(true) => {
                             ep.register(&mut builder)
                                 .map_err(|err| anyhow::anyhow!("Failed to register CANN: {err}"))?;
@@ -865,7 +883,7 @@ impl Engine {
                 #[cfg(feature = "qnn")]
                 {
                     let ep = ort::ep::QNN::default().with_device_id(id as i32);
-                    match ep.is_available() {
+                    match is_available(&ep) {
                         Ok(true) => {
                             ep.register(&mut builder)
                                 .map_err(|err| anyhow::anyhow!("Failed to register QNN: {err}"))?;
@@ -888,7 +906,7 @@ impl Engine {
                         .with_fp16(config.ep.migraphx.fp16)
                         .with_exhaustive_tune(config.ep.migraphx.exhaustive_tune);
 
-                    match ep.is_available() {
+                    match is_available(&ep) {
                         Ok(true) => {
                             ep.register(&mut builder).map_err(|err| {
                                 anyhow::anyhow!("Failed to register MiGraphX: {err}")
@@ -908,7 +926,7 @@ impl Engine {
                 #[cfg(feature = "xnnpack")]
                 {
                     let ep = ort::ep::XNNPACK::default();
-                    match ep.is_available() {
+                    match is_available(&ep) {
                         Ok(true) => {
                             ep.register(&mut builder).map_err(|err| {
                                 anyhow::anyhow!("Failed to register XNNPACK: {err}")
@@ -928,7 +946,7 @@ impl Engine {
                 #[cfg(feature = "rknpu")]
                 {
                     let ep = ort::ep::RKNPU::default();
-                    match ep.is_available() {
+                    match is_available(&ep) {
                         Ok(true) => {
                             ep.register(&mut builder).map_err(|err| {
                                 anyhow::anyhow!("Failed to register RKNPU: {err}")
@@ -948,7 +966,7 @@ impl Engine {
                 #[cfg(feature = "acl")]
                 {
                     let ep = ort::ep::ACL::default().with_fast_math(true);
-                    match ep.is_available() {
+                    match is_available(&ep) {
                         Ok(true) => {
                             ep.register(&mut builder)
                                 .map_err(|err| anyhow::anyhow!("Failed to register ACL: {err}"))?;
@@ -972,7 +990,7 @@ impl Engine {
                         .with_fp16(config.ep.nnapi.fp16)
                         .with_nchw(config.ep.nnapi.nchw);
 
-                    match ep.is_available() {
+                    match is_available(&ep) {
                         Ok(true) => {
                             ep.register(&mut builder).map_err(|err| {
                                 anyhow::anyhow!("Failed to register NNAPI: {err}")
@@ -995,7 +1013,7 @@ impl Engine {
                 {
                     let ep = ort::ep::ArmNN::default()
                         .with_arena_allocator(config.ep.armnn.arena_allocator);
-                    match ep.is_available() {
+                    match is_available(&ep) {
                         Ok(true) => {
                             ep.register(&mut builder).map_err(|err| {
                                 anyhow::anyhow!("Failed to register ArmNN: {err}")
@@ -1020,7 +1038,7 @@ impl Engine {
                             .display()
                             .to_string(),
                     );
-                    match ep.is_available() {
+                    match is_available(&ep) {
                         Ok(true) => {
                             ep.register(&mut builder).map_err(|err| {
                                 anyhow::anyhow!("Failed to register Vitis: {err}")
@@ -1040,7 +1058,7 @@ impl Engine {
                 #[cfg(feature = "tvm")]
                 {
                     let ep = ort::ep::TVM::default();
-                    match ep.is_available() {
+                    match is_available(&ep) {
                         Ok(true) => {
                             ep.register(&mut builder)
                                 .map_err(|err| anyhow::anyhow!("Failed to register TVM: {err}"))?;
@@ -1059,7 +1077,7 @@ impl Engine {
                 #[cfg(feature = "azure")]
                 {
                     let ep = ort::ep::Azure::default();
-                    match ep.is_available() {
+                    match is_available(&ep) {
                         Ok(true) => {
                             ep.register(&mut builder).map_err(|err| {
                                 anyhow::anyhow!("Failed to register Azure: {err}")
@@ -1082,7 +1100,7 @@ impl Engine {
                 #[cfg(feature = "webgpu")]
                 {
                     let ep = ort::ep::WebGPU::default();
-                    match ep.is_available() {
+                    match is_available(&ep) {
                         Ok(true) => {
                             ep.register(&mut builder).map_err(|err| {
                                 anyhow::anyhow!("Failed to register WebGPU: {err}")
@@ -1102,7 +1120,7 @@ impl Engine {
                 #[cfg(feature = "rocm")]
                 {
                     let ep = ort::ep::ROCm::default().with_device_id(id as i32);
-                    match ep.is_available() {
+                    match is_available(&ep) {
                         Ok(true) => {
                             ep.register(&mut builder)
                                 .map_err(|err| anyhow::anyhow!("Failed to register ROCm: {err}"))?;
@@ -1114,7 +1132,7 @@ impl Engine {
             Device::Cpu(_) => {
                 let ep =
                     ort::ep::CPU::default().with_arena_allocator(config.ep.cpu.arena_allocator);
-                match ep.is_available() {
+                match is_available(&ep) {
                     Ok(true) => {
                         ep.register(&mut builder)
                             .map_err(|err| anyhow::anyhow!("Failed to register CPU: {err}"))?;

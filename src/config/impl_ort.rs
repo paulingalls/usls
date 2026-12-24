@@ -327,6 +327,14 @@ impl Config {
     );
 
     impl_ort_field!(
+        environment,
+        &ort::environment::Environment,
+        |config: &mut crate::ORTConfig, x: &ort::environment::Environment| {
+            config.environment = Some(x.clone());
+        }
+    );
+
+    impl_ort_field!(
         num_inter_threads,
         usize,
         |config: &mut crate::ORTConfig, x: usize| {

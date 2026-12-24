@@ -2,7 +2,7 @@
 name = "usls"
 edition = "2021"
 version = "0.2.0-alpha.4"
-rust-version = "1.88"
+rust-version = "1.92"
 description = "A Rust library integrated with ONNXRuntime, providing a collection of ML models."
 repository = "https://github.com/jamjamjon/usls"
 authors = ["Jamjamjon <xxyydzml@outlook.com>"]
@@ -40,7 +40,7 @@ fast_image_resize = { version = "5.5.0", default-features = false, features = ["
 minifb = { version = "0.28.0", optional = true }
 video-rs = { version = "0.13.0", features = ["ndarray"], optional = true }
 ndarray-npy = { version = "0.10", optional = true  }
-ort = { version = "=2.0.0-rc.13", default-features = false, features = [
+ort = { version = "=2.0.0-rc.15", default-features = false, features = [
   "tls-rustls",
   "copy-dylibs",
   "half",
@@ -54,7 +54,7 @@ cudarc = { version = "0.19", optional = true, default-features = false, features
 ] }
 ureq = { version = "3.1.4", default-features = false, features = ["rustls", "gzip"] }
 tokenizers = { version = "0.22.1", optional = true }
-lru = { version = "0.16.2", default-features = false }
+lru = { version = "0.18.2", default-features = false }
 
 
 [dev-dependencies]
@@ -76,7 +76,7 @@ strip = true
 
 
 [features]
-default = ["ort-download-binaries", "vision", "annotator", "ort-api-28"]
+default = ["ort-download-binaries", "vision", "annotator", "ort-api-31"]
 
 # ONNXRuntime loading strategies
 ort-download-binaries = ["ort/download-binaries"]
@@ -95,6 +95,9 @@ ort-api-25 = ["ort/api-25"]
 ort-api-26 = ["ort/api-26"]
 ort-api-27 = ["ort/api-27"]
 ort-api-28 = ["ort/api-28"]
+ort-api-29 = ["ort/api-29"]
+ort-api-30 = ["ort/api-30"]
+ort-api-31 = ["ort/api-31"]
 
 # Cuda features (Internal use)
 cuda-runtime = ["dep:cudarc"]

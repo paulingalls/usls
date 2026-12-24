@@ -24,6 +24,9 @@ pub struct ORTConfig {
     /// execution providers that only accept static shapes (e.g. CoreML on the
     /// Neural Engine) take the whole graph instead of falling back to CPU.
     pub dimension_overrides: Vec<(String, i64)>,
+    /// Environment to create the session in. ONNX Runtime allows one per process.
+    /// Without it, all such sessions share one that lives until the process exits.
+    pub environment: Option<ort::environment::Environment>,
     pub ep: EpConfig,
 }
 
@@ -41,6 +44,7 @@ impl Default for ORTConfig {
             num_intra_threads: None,
             num_inter_threads: None,
             dimension_overrides: Vec::new(),
+            environment: None,
             ep: EpConfig::default(),
         }
     }

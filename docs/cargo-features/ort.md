@@ -10,7 +10,7 @@ ONNX Runtime configuration and API version management.
 
 ### API Version Selection
 
-This library supports ONNX Runtime versions 1.17 through 1.28 via API version features.
+This library supports ONNX Runtime versions 1.17 through 1.31 via API version features.
 
 | Feature | ONNX Runtime | Requirements |
 |---------|--------------|--------------|
@@ -25,7 +25,10 @@ This library supports ONNX Runtime versions 1.17 through 1.28 via API version fe
 | `ort-api-25` | v1.25 | - |
 | `ort-api-26` | v1.26 | - |
 | `ort-api-27` | v1.27 | - |
-| `ort-api-28` | v1.28 | **Default** - Latest features |
+| `ort-api-28` | v1.28 | - |
+| `ort-api-29` | v1.29 | - |
+| `ort-api-30` | v1.30 | - |
+| `ort-api-31` | v1.31 | **Default** - Latest features |
 
 !!! tip "API Version Selection"
     ```toml
