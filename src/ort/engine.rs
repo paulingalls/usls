@@ -738,16 +738,33 @@ impl Engine {
                 }
                 #[cfg(feature = "coreml")]
                 {
-                    use ort::ep::coreml::{ComputeUnits, ModelFormat, SpecializationStrategy};
+                    use ort::ep::{
+                        coreml::{ComputeUnits, ModelFormat, SpecializationStrategy},
+                        ArbitrarilyConfigurableExecutionProvider,
+                    };
 
                     let ep = ort::ep::CoreML::default()
                         .with_model_cache_dir(
                             crate::Dir::Cache
-                                .crate_dir_default_with_subs(&["caches", "coreml"])?
+                                .crate_dir_default_with_subs(&[
+                                    "caches",
+                                    "coreml",
+                                    // The cache names a model's parts by number, and each
+                                    // ONNX Runtime version divides a model differently.
+                                    &format!("ort-1.{}", ort::MINOR_VERSION),
+                                ])?
                                 .display(),
                         )
-                        .with_static_input_shapes(config.ep.coreml.static_input_shapes)
-                        .with_subgraphs(config.ep.coreml.subgraph_running)
+                        // ort rc.15 sends booleans as "true"/"false", but CoreML
+                        // accepts only "1" (pykeio/ort#668).
+                        .with_arbitrary_config(
+                            "RequireStaticInputShapes",
+                            config.ep.coreml.static_input_shapes as u8,
+                        )
+                        .with_arbitrary_config(
+                            "EnableOnSubgraphs",
+                            config.ep.coreml.subgraph_running as u8,
+                        )
                         .with_compute_units(match config.ep.coreml.compute_units {
                             0 => ComputeUnits::All,
                             1 => ComputeUnits::CPUAndGPU,
